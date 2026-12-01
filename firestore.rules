@@ -1,0 +1,45 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    // ضع هنا UID حساب الأدمن من Firebase > Authentication > Users
+    function isAdmin() {
+      return request.auth != null && request.auth.uid == 'ADMIN_UID';
+    }
+
+    match /config/site {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // عدّاد الزيارات: يسمح بزيادة واحدة فقط
+    match /config/stats {
+      allow read: if true;
+      allow create, update: if isAdmin() || (
+        request.resource.data.keys().hasOnly(['visits']) &&
+        request.resource.data.visits == (resource == null ? 1 : resource.data.visits + 1)
+      );
+    }
+
+    match /works/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // الطلبات: الزائر يرسل ويتابع برقم الطلب فقط، والأدمن يرى الكل
+    match /orders/{id} {
+      allow get: if true;
+      allow list: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow update, delete: if isAdmin();
+      allow create: if id.size() == 11 && id[0:3] == 'SP-'
+        && request.resource.data.keys().hasOnly(['name','contact','service','details','status','ts','uid'])
+        && (!('uid' in request.resource.data) || (request.auth != null && request.resource.data.uid == request.auth.uid))
+        && request.resource.data.status == 'جديد'
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60
+        && request.resource.data.contact is string && request.resource.data.contact.size() <= 80
+        && request.resource.data.service is string && request.resource.data.service.size() <= 40
+        && request.resource.data.details is string && request.resource.data.details.size() <= 1000
+        && request.resource.data.ts is number;
+    }
+  }
+}
